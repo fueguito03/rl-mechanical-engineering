@@ -4,11 +4,16 @@ from numpy_DQN.replay_buffer import ReplayBuffer
 from numpy_DQN.optimizer import SGD, Adam
 
 class DQNAgent:
-    def __init__(self, state_dim=4, hidden_dim=64, action_dim=2, gamma=0.99, seed=None):
+    def __init__(self, state_dim=4, hidden_dim=64, action_dim=2, gamma=0.99, seed=None, optimizer_name="SGD"):
         self.gamma = gamma
         self.rng = np.random.default_rng(seed)
         self.replay_buffer = ReplayBuffer(capacity=10000, seed=seed)
-        self.optimizer = SGD()
+
+        if optimizer_name == "SGD":
+            self.optimizer = SGD()
+
+        elif optimizer_name == "ADAM":
+            self.optimizer = Adam()
 
         self.online = MLP(input_dim=state_dim, hidden_dim=hidden_dim, output_dim=action_dim, seed=seed)
         self.target = MLP(input_dim=state_dim, hidden_dim=hidden_dim, output_dim=action_dim, seed=seed)

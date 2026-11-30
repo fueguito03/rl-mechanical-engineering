@@ -1,14 +1,16 @@
 import gymnasium as gym
+import numpy as np
 from numpy_DQN.agent import DQNAgent
 
-def train():
+def train(seed=42, optimizer_name="SGD"):
     env = gym.make("CartPole-v1")
-    agent = DQNAgent(seed=42)
+    agent = DQNAgent(seed=seed,
+                     optimizer_name=optimizer_name)
 
     total_timesteps = 50000
     eval_frequency = 5000
 
-    episode_rewards = []
+    train_history = []
     eval_history = []
     loss_history = []
 
@@ -33,7 +35,7 @@ def train():
         episode_reward = 0
 
         if episode == 1:
-            state, info = env.reset(seed=42)
+            state, info = env.reset(seed=seed)
 
         else:
             state, info = env.reset()
@@ -54,9 +56,17 @@ def train():
 
             if (len(agent.replay_buffer) >= learning_starts and global_step % train_frequency == 0):
                 loss = agent.learn(batch_size)
+
+                if not np.isfinite(loss):
+                    raise FloatingPointError(f"Non-finite loss at step {global_step}: {loss}")
+
                 update_step += 1
 
-                loss_history.append((global_step, loss))
+                loss_history.append({
+                    "global_step": global_step, 
+                    "update_step": update_step,
+                    "loss": float(loss)
+                    })
 
                 if update_step % target_update_frequency == 0:
                     agent.update_target()
@@ -67,10 +77,15 @@ def train():
 
             if global_step % eval_frequency == 0:
                 eval_rewards = evaluate(agent, num_episodes=10)
-
                 eval_mean = sum(eval_rewards) / len(eval_rewards)
 
-                eval_history.append((global_step, eval_mean))
+                eval_history.append({
+                    "global_step": global_step,
+                    "update_step": update_step,
+                    "mean_reward": eval_mean,
+                    "min_reward": min(eval_rewards),
+                    "max_reward": max(eval_rewards)
+                })
 
                 print(
                     f"[Evaluation] Step = {global_step}, "
@@ -78,16 +93,16 @@ def train():
                 )
 
         if done:
-            episode_rewards.append(episode_reward)
-            print(
-                f"Episode {episode}: "
-                f"Reward = {episode_reward}, "
-                f"Epsilon = {epsilon:.3f}, "
-                f"Updates = {update_step}"
-            )
+            train_history.append({
+                "episode": episode,
+                "global_step": global_step,
+                "reward": episode_reward,
+                "epsilon": epsilon,
+                "update_step": update_step
+            })
 
     env.close()
-    return agent, episode_rewards, eval_history, loss_history
+    return agent, train_history, eval_history, loss_history
 
 def evaluate(agent: DQNAgent, num_episodes=10, seed=1000):
     env = gym.make("CartPole-v1")
