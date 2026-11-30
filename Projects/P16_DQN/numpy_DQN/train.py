@@ -5,8 +5,12 @@ def train():
     env = gym.make("CartPole-v1")
     agent = DQNAgent(seed=42)
 
-    num_episodes = 100
+    total_timesteps = 50000
+    eval_frequency = 5000
+
     episode_rewards = []
+    eval_history = []
+    loss_history = []
 
     epsilon_start = 1.0
     epsilon_end = 0.05
@@ -21,10 +25,14 @@ def train():
     global_step = 0
     update_step = 0
 
-    for episode in range(num_episodes):
+    episode = 0
+
+    while global_step < total_timesteps:
+
+        episode += 1
         episode_reward = 0
 
-        if episode == 0:
+        if episode == 1:
             state, info = env.reset(seed=42)
 
         else:
@@ -32,7 +40,7 @@ def train():
 
         done = False
 
-        while not done:
+        while not done and global_step < total_timesteps:
             epsilon = max(epsilon_end,
                           epsilon_start - (epsilon_start - epsilon_end) * global_step / epsilon_decay_steps)
             action = agent.select_action(state, epsilon=epsilon)
@@ -48,6 +56,8 @@ def train():
                 loss = agent.learn(batch_size)
                 update_step += 1
 
+                loss_history.append((global_step, loss))
+
                 if update_step % target_update_frequency == 0:
                     agent.update_target()
 
@@ -55,23 +65,36 @@ def train():
 
             state = next_state
 
-        episode_rewards.append(episode_reward)
-        print(
-            f"Episode {episode + 1}: "
-            f"Reward = {episode_reward}, "
-            f"Epsilon = {epsilon:.3f}, "
-            f"Updates = {update_step}"
-        )
+            if global_step % eval_frequency == 0:
+                eval_rewards = evaluate(agent, num_episodes=10)
+
+                eval_mean = sum(eval_rewards) / len(eval_rewards)
+
+                eval_history.append((global_step, eval_mean))
+
+                print(
+                    f"[Evaluation] Step = {global_step}, "
+                    f"Mean Reward = {eval_mean:.2f}"
+                )
+
+        if done:
+            episode_rewards.append(episode_reward)
+            print(
+                f"Episode {episode}: "
+                f"Reward = {episode_reward}, "
+                f"Epsilon = {epsilon:.3f}, "
+                f"Updates = {update_step}"
+            )
 
     env.close()
-    return agent, episode_rewards
+    return agent, episode_rewards, eval_history, loss_history
 
 def evaluate(agent: DQNAgent, num_episodes=10, seed=1000):
     env = gym.make("CartPole-v1")
     episode_rewards = []
 
     for episode in range(num_episodes):
-        episode_reard = 0
+        episode_reward = 0
         
         state, info = env.reset(seed=seed+episode)
         done = False
@@ -90,7 +113,3 @@ def evaluate(agent: DQNAgent, num_episodes=10, seed=1000):
 
     env.close()
     return episode_rewards
-
-if __name__ == "__main__":
-    agent, train_rewards = train()
-    eval_rewards = evaluate(agent)
